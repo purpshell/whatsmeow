@@ -95,6 +95,10 @@ var (
 	ErrBusinessMessageLinkNotFound = errors.New("that business message link does not exist or has been revoked")
 	// ErrContactQRLinkNotFound is returned by ResolveContactQRLink if the link doesn't exist or has been revoked.
 	ErrContactQRLinkNotFound = errors.New("that contact QR link does not exist or has been revoked")
+	// ErrUsernameNotFound is returned by ResolveUsername if no user has the given username.
+	ErrUsernameNotFound = errors.New("no user has that username")
+	// ErrUsernamePINRequired is returned by ResolveUsername if the user has set a username PIN and the given PIN was empty or wrong.
+	ErrUsernamePINRequired = errors.New("that username requires a PIN")
 	// ErrInvalidImageFormat is returned by SetGroupPhoto if the given photo is not in the correct format.
 	ErrInvalidImageFormat = errors.New("the given data is not a valid image")
 	// ErrMediaNotAvailableOnPhone is returned by DecryptMediaRetryNotification if the given event contains error code 2.
@@ -268,4 +272,15 @@ func (err *DisconnectedError) Is(other error) bool {
 		return false
 	}
 	return otherDisc.Action == err.Action
+}
+
+// UsyncError is returned when the server rejects a usync query for a specific protocol.
+type UsyncError struct {
+	Protocol string
+	Code     int
+	Text     string
+}
+
+func (err *UsyncError) Error() string {
+	return fmt.Sprintf("usync %s query failed: %d %s", err.Protocol, err.Code, err.Text)
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
 )
 
@@ -29,6 +30,12 @@ const (
 	UsernameErrorNotAvailable  = 40601
 	UsernameErrorSetOverLimit  = 40602
 	UsernameErrorChangeBlocked = 40603
+)
+
+// Error codes that ResolveUsername may return in [UsyncError.Code] when trying too many PINs.
+const (
+	UsernameErrorPINRequesterRateLimited = 42901
+	UsernameErrorPINRequesteeRateLimited = 42902
 )
 
 const mexResultSuccess = "SUCCESS"
@@ -141,4 +148,70 @@ func (cli *Client) SetUsernamePIN(ctx context.Context, pin string) error {
 		return err
 	}
 	return checkMexResult(resp, "xwa2_username_pin_set")
+}
+
+// ResolveUsername finds the user who has the given username. The username must not include the @ prefix.
+//
+// If the user has set a username PIN, it must be provided, otherwise ErrUsernamePINRequired is returned.
+func (cli *Client) ResolveUsername(ctx context.Context, username, pin string) (*types.ResolvedUsername, error) {
+	contactAttrs := waBinary.Attrs{"username": username}
+	if pin != "" {
+		contactAttrs["pin"] = pin
+	}
+	resp, err := cli.sendUsync(ctx, "query", "interactive", []waBinary.Node{
+		{Tag: "contact", Attrs: waBinary.Attrs{"addressing_mode": "lid"}},
+		{Tag: "business", Content: []waBinary.Node{{Tag: "verified_name"}}},
+	}, []waBinary.Node{{
+		Tag:     "user",
+		Content: []waBinary.Node{{Tag: "contact", Attrs: contactAttrs}},
+	}})
+	if err != nil {
+		return nil, err
+	}
+	return cli.parseResolvedUsername(ctx, resp)
+}
+
+func (cli *Client) parseResolvedUsername(ctx context.Context, resp *waBinary.Node) (*types.ResolvedUsername, error) {
+	if errNode, ok := resp.GetOptionalChildByTag("result", "contact", "error"); ok {
+		ag := errNode.AttrGetter()
+		return nil, &UsyncError{Protocol: "contact", Code: ag.Int("code"), Text: ag.OptionalString("text")}
+	}
+	list := resp.GetChildByTag("list")
+	users := list.GetChildrenByTag("user")
+	if len(users) != 1 {
+		return nil, ErrUsernameNotFound
+	}
+	contactNode := users[0].GetChildByTag("contact")
+	if errNode, ok := contactNode.GetOptionalChildByTag("error"); ok {
+		ag := errNode.AttrGetter()
+		return nil, &UsyncError{Protocol: "contact", Code: ag.Int("code"), Text: ag.OptionalString("text")}
+	}
+	cag := contactNode.AttrGetter()
+	if cag.OptionalString("type") == "out" {
+		return nil, ErrUsernameNotFound
+	}
+	jid := users[0].AttrGetter().OptionalJIDOrEmpty("jid")
+	if jid.IsEmpty() {
+		return nil, ErrUsernamePINRequired
+	}
+	info := &types.ResolvedUsername{
+		JID:      jid.ToNonAD(),
+		Username: cag.OptionalString("username"),
+	}
+	businessNode, ok := users[0].GetOptionalChildByTag("business")
+	if ok {
+		var err error
+		info.PhoneNumber = businessNode.AttrGetter().OptionalJIDOrEmpty("pn_jid").ToNonAD()
+		info.VerifiedName, err = parseVerifiedName(businessNode)
+		if err != nil {
+			cli.Log.Warnf("Failed to parse %s's verified name details: %v", info.JID, err)
+		}
+	}
+	if info.JID.Server == types.HiddenUserServer && info.PhoneNumber.Server == types.DefaultUserServer {
+		err := cli.Store.LIDs.PutLIDMapping(ctx, info.JID, info.PhoneNumber)
+		if err != nil {
+			cli.Log.Warnf("Failed to store LID mapping for %s: %v", info.JID, err)
+		}
+	}
+	return info, nil
 }

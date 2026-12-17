@@ -273,3 +273,12 @@ type UsernameAvailability struct {
 	Available   bool
 	Suggestions []string
 }
+
+// ResolvedUsername contains the user found by Client.ResolveUsername.
+type ResolvedUsername struct {
+	JID      JID    // The LID of the user.
+	Username string // The username as returned by the server.
+
+	PhoneNumber  JID           // The phone number of the user, only returned for businesses.
+	VerifiedName *VerifiedName // If the user is a business, the verified business details.
+}
