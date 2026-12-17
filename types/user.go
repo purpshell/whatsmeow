@@ -98,6 +98,7 @@ type IsOnWhatsAppResponse struct {
 	IsIn  bool   // Whether the phone is registered or not.
 
 	PhoneNumber JID
+	Username    string // The user's username, if they have one.
 
 	VerifiedName *VerifiedName // If the phone is a business, the verified business details.
 }

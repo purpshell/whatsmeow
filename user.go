@@ -217,6 +217,8 @@ func (cli *Client) IsOnWhatsApp(ctx context.Context, phones []string) ([]types.I
 		info.IsIn = contactNode.AttrGetter().String("type") == "in"
 		contactQuery, _ := contactNode.Content.([]byte)
 		info.Query = strings.TrimSuffix(string(contactQuery), querySuffix)
+		username, _ := child.GetChildByTag("username").Content.([]byte)
+		info.Username = string(username)
 		output = append(output, info)
 	}
 	if len(lidEntries) > 0 {
