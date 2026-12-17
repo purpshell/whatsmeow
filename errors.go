@@ -95,6 +95,12 @@ var (
 	ErrBusinessMessageLinkNotFound = errors.New("that business message link does not exist or has been revoked")
 	// ErrContactQRLinkNotFound is returned by ResolveContactQRLink if the link doesn't exist or has been revoked.
 	ErrContactQRLinkNotFound = errors.New("that contact QR link does not exist or has been revoked")
+	// ErrUsernameNotAvailable is returned by SetUsername if the username is taken or not allowed.
+	ErrUsernameNotAvailable = errors.New("username is not available")
+	// ErrUsernameSetOverLimit is returned by SetUsername if the username was changed too many times.
+	ErrUsernameSetOverLimit = errors.New("username was changed too many times")
+	// ErrUsernameChangeBlocked is returned by SetUsername if the account isn't allowed to change its username.
+	ErrUsernameChangeBlocked = errors.New("username change is blocked")
 	// ErrInvalidImageFormat is returned by SetGroupPhoto if the given photo is not in the correct format.
 	ErrInvalidImageFormat = errors.New("the given data is not a valid image")
 	// ErrMediaNotAvailableOnPhone is returned by DecryptMediaRetryNotification if the given event contains error code 2.
