@@ -54,6 +54,7 @@ func (cli *Client) handleEncryptedMessage(ctx context.Context, node *waBinary.No
 	} else if !info.RecipientAlt.IsEmpty() {
 		cli.StoreLIDPNMapping(ctx, info.RecipientAlt, info.Chat)
 	}
+	cli.storeContactUsernames(ctx, messageSourceUsernames(&info.MessageSource))
 	if info.VerifiedName != nil && len(info.VerifiedName.Details.GetVerifiedName()) > 0 {
 		go cli.updateBusinessName(ctx, info.Sender, info.SenderAlt, info, info.VerifiedName.Details.GetVerifiedName())
 	}

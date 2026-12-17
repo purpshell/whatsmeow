@@ -189,6 +189,7 @@ func (cli *Client) IsOnWhatsApp(ctx context.Context, phones []string) ([]types.I
 	}
 	output := make([]types.IsOnWhatsAppResponse, 0, len(jids))
 	lidEntries := make([]store.LIDMapping, 0, len(jids))
+	var usernames []store.ContactUsernameEntry
 	querySuffix := "@" + types.LegacyUserServer
 	for _, child := range list.GetChildren() {
 		ag := child.AttrGetter()
@@ -218,8 +219,10 @@ func (cli *Client) IsOnWhatsApp(ctx context.Context, phones []string) ([]types.I
 		contactQuery, _ := contactNode.Content.([]byte)
 		info.Query = strings.TrimSuffix(string(contactQuery), querySuffix)
 		info.Username = parseUsyncUsername(child)
+		usernames = appendUsernameForLID(usernames, info.Username, info.JID)
 		output = append(output, info)
 	}
+	cli.storeContactUsernames(ctx, usernames)
 	if len(lidEntries) > 0 {
 		err = cli.Store.LIDs.PutManyLIDMappings(ctx, lidEntries)
 		if err != nil {
@@ -256,6 +259,7 @@ func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types
 	}
 	respData := make(map[types.JID]types.UserInfo, len(jids))
 	mappings := make([]store.LIDMapping, 0, len(jids))
+	var usernames []store.ContactUsernameEntry
 	for _, child := range list.GetChildren() {
 		jid, jidOK := child.Attrs["jid"].(types.JID)
 		if child.Tag != "user" || !jidOK {
@@ -278,6 +282,7 @@ func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types
 		if !info.LID.IsEmpty() {
 			mappings = append(mappings, store.LIDMapping{PN: jid, LID: info.LID})
 		}
+		usernames = appendUsernameForLID(usernames, info.Username, jid, info.LID)
 
 		if verifiedName != nil {
 			info.VerifiedName = verifiedName
@@ -286,6 +291,7 @@ func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types
 		respData[jid] = info
 	}
 
+	cli.storeContactUsernames(ctx, usernames)
 	err = cli.Store.LIDs.PutManyLIDMappings(ctx, mappings)
 	if err != nil {
 		// not worth returning on the error, instead just post a log
@@ -1033,6 +1039,7 @@ func (cli *Client) GetBlocklist(ctx context.Context, dhash string) (*types.Block
 			cli.Log.Errorf("Failed to store LID mappings from blocklist query: %v", err)
 		}
 	}
+	cli.storeBlocklistUsernames(ctx, blocklist)
 	return blocklist, nil
 }
 
@@ -1101,5 +1108,6 @@ func (cli *Client) UpdateBlocklist(ctx context.Context, jid types.JID, action ev
 		return nil, nil
 	}
 	blocklist, _ := cli.parseBlocklist(&list)
+	cli.storeBlocklistUsernames(ctx, blocklist)
 	return blocklist, err
 }

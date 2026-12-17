@@ -279,6 +279,7 @@ func (cli *Client) handleBlocklist(ctx context.Context, node *waBinary.Node) {
 		DHash:     ag.String("dhash"),
 		PrevDHash: ag.OptionalString("prev_dhash"),
 	}
+	var usernames []store.ContactUsernameEntry
 	for _, child := range node.GetChildren() {
 		ag := child.AttrGetter()
 		change := events.BlocklistChange{
@@ -291,7 +292,9 @@ func (cli *Client) handleBlocklist(ctx context.Context, node *waBinary.Node) {
 			continue
 		}
 		evt.Changes = append(evt.Changes, change)
+		usernames = appendUsernameForLID(usernames, change.Username, change.JID)
 	}
+	cli.storeContactUsernames(ctx, usernames)
 	cli.dispatchEvent(&evt)
 }
 

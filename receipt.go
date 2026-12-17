@@ -16,6 +16,7 @@ import (
 	"go.mau.fi/util/ptr"
 
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -29,7 +30,7 @@ func (cli *Client) handleReceipt(ctx context.Context, node *waBinary.Node) {
 	} else if participants != nil {
 		defer cli.maybeDeferredAck(ctx, node)(&cancelled)
 		for _, pcp := range participants {
-			cancelled = cli.handleGroupedReceipt(*receipt, &pcp)
+			cancelled = cli.handleGroupedReceipt(ctx, *receipt, &pcp)
 		}
 	} else {
 		if receipt.Type == types.ReceiptTypeRetry {
@@ -40,14 +41,16 @@ func (cli *Client) handleReceipt(ctx context.Context, node *waBinary.Node) {
 		} else {
 			defer cli.maybeDeferredAck(ctx, node)(&cancelled)
 		}
+		cli.storeContactUsernames(ctx, messageSourceUsernames(&receipt.MessageSource))
 		cancelled = cli.dispatchEvent(receipt)
 	}
 }
 
-func (cli *Client) handleGroupedReceipt(partialReceipt events.Receipt, participants *waBinary.Node) (cancelled bool) {
+func (cli *Client) handleGroupedReceipt(ctx context.Context, partialReceipt events.Receipt, participants *waBinary.Node) (cancelled bool) {
 	pag := participants.AttrGetter()
 	messageID := cmp.Or(pag.OptionalString("key"), pag.OptionalString("message_id"))
 	partialReceipt.MessageIDs = []types.MessageID{messageID}
+	var usernames []store.ContactUsernameEntry
 	for _, child := range participants.GetChildren() {
 		if child.Tag != "user" {
 			cli.Log.Warnf("Unexpected node in grouped receipt participants: %s", &child)
@@ -65,8 +68,10 @@ func (cli *Client) handleGroupedReceipt(partialReceipt events.Receipt, participa
 			cli.Log.Warnf("Failed to parse user node %s in grouped receipt: %v", &child, ag.Error())
 			continue
 		}
+		usernames = appendUsernameForLID(usernames, receipt.SenderUsername, receipt.Sender)
 		cancelled = cli.dispatchEvent(&receipt) || cancelled
 	}
+	cli.storeContactUsernames(ctx, usernames)
 	return
 }
 
