@@ -253,3 +253,23 @@ type BusinessProfile struct {
 	BusinessHoursTimeZone string
 	BusinessHours         []BusinessHoursConfig
 }
+
+type UsernameState string
+
+const (
+	UsernameStateActive   UsernameState = "ACTIVE"
+	UsernameStateReserved UsernameState = "RESERVED"
+)
+
+// OwnUsernameInfo contains the username settings of the current user.
+type OwnUsernameInfo struct {
+	Username string        `json:"username"`
+	State    UsernameState `json:"state"`
+	PIN      string        `json:"pin"`
+}
+
+// UsernameAvailability is the result of checking whether a username can be claimed.
+type UsernameAvailability struct {
+	Available   bool
+	Suggestions []string
+}
