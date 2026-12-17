@@ -933,6 +933,17 @@ func (cli *Client) usync(ctx context.Context, jids []types.JID, mode, context st
 			return nil, fmt.Errorf("unknown user server '%s'", jid.Server)
 		}
 	}
+	resp, err := cli.sendUsync(ctx, mode, context, query, userList)
+	if err != nil {
+		return nil, err
+	} else if list, ok := resp.GetOptionalChildByTag("list"); !ok {
+		return nil, &ElementMissingError{Tag: "list", In: "response to usync query"}
+	} else {
+		return &list, nil
+	}
+}
+
+func (cli *Client) sendUsync(ctx context.Context, mode, context string, query, userList []waBinary.Node) (*waBinary.Node, error) {
 	resp, err := cli.sendIQ(ctx, infoQuery{
 		Namespace: "usync",
 		Type:      "get",
@@ -954,10 +965,10 @@ func (cli *Client) usync(ctx context.Context, jids []types.JID, mode, context st
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to send usync query: %w", err)
-	} else if list, ok := resp.GetOptionalChildByTag("usync", "list"); !ok {
-		return nil, &ElementMissingError{Tag: "list", In: "response to usync query"}
+	} else if usync, ok := resp.GetOptionalChildByTag("usync"); !ok {
+		return nil, &ElementMissingError{Tag: "usync", In: "response to usync query"}
 	} else {
-		return &list, err
+		return &usync, nil
 	}
 }
 
