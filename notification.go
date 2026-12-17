@@ -438,6 +438,10 @@ type newsletterEvent struct {
 	// _on_metadata_update
 	// _on_state_change -> id, is_requestor, state
 	NotifyAccountReachoutTimelock *events.NotifyAccountReachoutTimelock `json:"xwa2_notify_account_reachout_timelock"`
+
+	UsernameSet       *events.UsernameSet       `json:"xwa2_notify_username_on_change"`
+	UsernameDelete    *events.UsernameDelete    `json:"xwa2_notify_username_delete"`
+	OwnUsernameUpdate *events.OwnUsernameUpdate `json:"xwa2_notify_wa_user"`
 }
 
 func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Node) {
@@ -474,6 +478,15 @@ func (cli *Client) handleMexNotification(ctx context.Context, node *waBinary.Nod
 		} else if wrapper.Data.NotifyAccountReachoutTimelock != nil {
 			wrapper.Data.NotifyAccountReachoutTimelock.Mex = mnd
 			cli.dispatchEvent(wrapper.Data.NotifyAccountReachoutTimelock)
+		} else if wrapper.Data.UsernameSet != nil {
+			wrapper.Data.UsernameSet.Mex = mnd
+			cli.dispatchEvent(wrapper.Data.UsernameSet)
+		} else if wrapper.Data.UsernameDelete != nil {
+			wrapper.Data.UsernameDelete.Mex = mnd
+			cli.dispatchEvent(wrapper.Data.UsernameDelete)
+		} else if wrapper.Data.OwnUsernameUpdate != nil {
+			wrapper.Data.OwnUsernameUpdate.Mex = mnd
+			cli.dispatchEvent(wrapper.Data.OwnUsernameUpdate)
 		}
 	}
 }
