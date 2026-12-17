@@ -34,6 +34,7 @@ type UserInfo struct {
 	PictureID    string
 	Devices      []JID
 	LID          JID
+	Username     string
 }
 
 type BotListInfo struct {

@@ -230,7 +230,7 @@ func (cli *Client) IsOnWhatsApp(ctx context.Context, phones []string) ([]types.I
 	return output, nil
 }
 
-// GetUserInfo gets basic user info (avatar, status, verified business name, device list).
+// GetUserInfo gets basic user info (avatar, status, verified business name, device list, username).
 func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types.JID]types.UserInfo, error) {
 	list, err := cli.usync(ctx, jids, "full", "background", []waBinary.Node{
 		{Tag: "business", Content: []waBinary.Node{{Tag: "verified_name"}}},
@@ -238,6 +238,7 @@ func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types
 		{Tag: "picture"},
 		{Tag: "devices", Attrs: waBinary.Attrs{"version": "2"}},
 		{Tag: "lid"},
+		{Tag: "username"},
 	}, UsyncQueryExtras{
 		IncludePrivacyToken: true,
 	})
@@ -259,6 +260,8 @@ func (cli *Client) GetUserInfo(ctx context.Context, jids []types.JID) (map[types
 		status, _ := child.GetChildByTag("status").Content.([]byte)
 		info.Status = string(status)
 		info.PictureID, _ = child.GetChildByTag("picture").Attrs["id"].(string)
+		username, _ := child.GetChildByTag("username").Content.([]byte)
+		info.Username = string(username)
 		info.Devices = parseDeviceList(jid, child.GetChildByTag("devices"))
 
 		lidTag := child.GetChildByTag("lid")
