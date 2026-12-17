@@ -101,6 +101,12 @@ var (
 	ErrUsernameSetOverLimit = errors.New("username was changed too many times")
 	// ErrUsernameChangeBlocked is returned by SetUsername if the account isn't allowed to change its username.
 	ErrUsernameChangeBlocked = errors.New("username change is blocked")
+	// ErrUsernameNotFound is returned by ResolveUsername if no user has the given username.
+	ErrUsernameNotFound = errors.New("username not found")
+	// ErrUsernameKeyRequestorRateLimited is returned by ResolveUsername if this account tried too many username keys.
+	ErrUsernameKeyRequestorRateLimited = errors.New("too many username key attempts from this account")
+	// ErrUsernameKeyRequesteeRateLimited is returned by ResolveUsername if the user's username key was tried too many times.
+	ErrUsernameKeyRequesteeRateLimited = errors.New("too many username key attempts for that user")
 	// ErrInvalidImageFormat is returned by SetGroupPhoto if the given photo is not in the correct format.
 	ErrInvalidImageFormat = errors.New("the given data is not a valid image")
 	// ErrMediaNotAvailableOnPhone is returned by DecryptMediaRetryNotification if the given event contains error code 2.

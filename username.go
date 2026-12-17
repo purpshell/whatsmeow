@@ -12,9 +12,11 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 
+	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 )
@@ -30,6 +32,8 @@ var usernameErrorCodes = map[int]error{
 	40601: ErrUsernameNotAvailable,
 	40602: ErrUsernameSetOverLimit,
 	40603: ErrUsernameChangeBlocked,
+	42901: ErrUsernameKeyRequestorRateLimited,
+	42902: ErrUsernameKeyRequesteeRateLimited,
 }
 
 // usernameKeyRegex is the default value of WhatsApp's username_key_regex config.
@@ -221,4 +225,77 @@ func (cli *Client) storeBlocklistUsernames(ctx context.Context, blocklist *types
 		entries = appendUsernameForLID(entries, item.Username, item.LID)
 	}
 	cli.storeContactUsernames(ctx, entries)
+}
+
+// usyncContactError returns the error the server put in the <result><contact> node of a usync response, if any.
+// Username lookups that try too many keys fail this way with codes 42901 and 42902.
+func usyncContactError(usync *waBinary.Node) error {
+	errNode, ok := usync.GetOptionalChildByTag("result", "contact", "error")
+	if !ok {
+		return nil
+	}
+	ag := errNode.AttrGetter()
+	iqErr := &IQError{Code: ag.OptionalInt("code"), Text: ag.OptionalString("text")}
+	if known, ok := usernameErrorCodes[iqErr.Code]; ok {
+		return fmt.Errorf("%w: %w", known, iqErr)
+	}
+	return fmt.Errorf("usync contact query failed: %w", iqErr)
+}
+
+func parseUsernameResolution(list *waBinary.Node) (types.UsernameResolution, error) {
+	children := list.GetChildren()
+	if len(children) != 1 || children[0].Tag != "user" {
+		return types.UsernameResolution{}, ErrUsernameNotFound
+	}
+	user := children[0]
+	contact := user.GetChildByTag("contact")
+	contactAttrs := contact.AttrGetter()
+	if contactAttrs.OptionalString("type") == "out" {
+		return types.UsernameResolution{}, ErrUsernameNotFound
+	}
+	lid := user.AttrGetter().OptionalJIDOrEmpty("jid").ToNonAD()
+	if lid.IsEmpty() {
+		return types.UsernameResolution{KeyRequired: true}, nil
+	} else if lid.Server != types.HiddenUserServer {
+		return types.UsernameResolution{}, fmt.Errorf("username resolved to non-LID JID %s", lid)
+	}
+	return types.UsernameResolution{
+		LID:      lid,
+		Username: contactAttrs.OptionalString("username"),
+	}, nil
+}
+
+// ResolveUsername finds the LID of the user with the given username. A leading @ is ignored.
+//
+// If the user has a username key, it must be given. Otherwise, the result has KeyRequired set.
+// Keys are 4 digits or 6 uppercase letters and digits.
+func (cli *Client) ResolveUsername(ctx context.Context, username, key string) (types.UsernameResolution, error) {
+	username = strings.TrimPrefix(strings.TrimSpace(username), "@")
+	if len(username) < 3 || len(username) > 35 {
+		return types.UsernameResolution{}, fmt.Errorf("username must contain 3 to 35 characters")
+	} else if key != "" && !usernameKeyRegex.MatchString(key) {
+		return types.UsernameResolution{}, fmt.Errorf("username key must be 4 digits or 6 uppercase letters and digits")
+	}
+	resp, err := cli.usyncResponse(ctx, []types.JID{types.EmptyJID}, "query", "interactive", []waBinary.Node{
+		{Tag: "contact", Attrs: waBinary.Attrs{"addressing_mode": "lid"}},
+		{Tag: "business", Content: []waBinary.Node{{Tag: "verified_name"}}},
+	}, UsyncQueryExtras{Username: username, UsernameKey: key})
+	if err != nil {
+		return types.UsernameResolution{}, err
+	} else if err = usyncContactError(resp); err != nil {
+		return types.UsernameResolution{}, err
+	}
+	list, ok := resp.GetOptionalChildByTag("list")
+	if !ok {
+		return types.UsernameResolution{}, &ElementMissingError{Tag: "list", In: "response to usync query"}
+	}
+	result, err := parseUsernameResolution(&list)
+	if err != nil || result.KeyRequired {
+		return result, err
+	}
+	if result.Username == "" {
+		result.Username = username
+	}
+	cli.storeContactUsernames(ctx, []store.ContactUsernameEntry{{JID: result.LID, Username: result.Username}})
+	return result, nil
 }
